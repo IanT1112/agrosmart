@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgroRiego Smart — Prototipo de interfaces</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-left">
+    <span class="logo">◆</span>
+    <span class="crumb">Grupo 4 · UPAO 2026 /</span>
+    <strong>AgroRiego Smart — Prototipo de interfaces</strong>
+  </div>
+  <div class="tb-tabs">
+    <button class="tab active" data-go="pantallas">Pantallas</button>
+    <button class="tab" data-go="flujo">Flujo</button>
+    <button class="tab" data-go="logica">Lógica</button>
+    <button class="tab" data-go="sistema">Design system</button>
+    <button class="tab" data-go="simulador">Simulador</button>
+    <button class="tab" data-go="hardware">Hardware</button>
+  </div>
+  <div class="tb-right">
+    <button id="zout" title="Alejar">−</button>
+    <span id="zlabel">100%</span>
+    <button id="zin" title="Acercar">+</button>
+    <button id="zfit" title="Ajustar">Ajustar</button>
+  </div>
+</header>
+
+<aside class="layers">
+  <div class="layers-h">Capas</div>
+  <div id="layerlist"></div>
+  <div class="layers-foot">Arrastra el lienzo para moverte · Ctrl + rueda para zoom</div>
+</aside>
+
+<main id="viewport">
+  <div id="canvas">
+
+    <!-- ============ 1. PANTALLAS ============ -->
+    <section class="board" id="pantallas" data-name="01 · Pantallas del panel móvil">
+      <div class="board-h">
+        <span class="tag">01</span>
+        <h2>Pantallas del panel móvil</h2>
+        <p>Panel web que sirve el ESP32 en <code>http://&lt;ip&gt;/</code>. Se actualiza cada 5 s desde <code>/api/estado</code>. Cada pantalla es un estado real del firmware.</p>
+      </div>
+      <div class="frames" id="screens"></div>
+    </section>
+
+    <!-- ============ 2. FLUJO ============ -->
+    <section class="board" id="flujo" data-name="02 · Flujo del productor">
+      <div class="board-h">
+        <span class="tag">02</span>
+        <h2>Flujo del productor (modo asistido)</h2>
+        <p>El sistema recomienda y el productor decide. El botón «Detener bomba» está disponible siempre que la bomba esté encendida.</p>
+      </div>
+      <div class="flow">
+        <div class="fstep"><div class="fnum">1</div><h4>Conecta</h4><p>Wi-Fi de la finca o la red propia <b>AgroRiego-Smart</b> (clave <code>agroriego2026</code>).</p></div>
+        <div class="farrow">→</div>
+        <div class="fstep"><div class="fnum">2</div><h4>Configura</h4><p>Elige cultivo, fase y modo. Se guarda en memoria del ESP32.</p></div>
+        <div class="farrow">→</div>
+        <div class="fstep hl-blue"><div class="fnum">3</div><h4>Recibe REGAR</h4><p>Humedad bajo el mínimo → aparece <b>✅ Confirmar riego</b>.</p></div>
+        <div class="farrow">→</div>
+        <div class="fstep"><div class="fnum">4</div><h4>Confirma</h4><p>Se enciende la bomba y riega hasta la humedad objetivo.</p></div>
+        <div class="farrow">→</div>
+        <div class="fstep hl-red"><div class="fnum">5</div><h4>Se detiene</h4><p>Solo al llegar al objetivo, por exceso o 3 h de seguridad, o con <b>⛔ Detener</b>.</p></div>
+      </div>
+      <div class="note">
+        <b>Modo automático:</b> se salta el paso 4. La bomba se enciende sola cuando la decisión es REGAR.
+      </div>
+    </section>
+
+    <!-- ============ 3. LÓGICA ============ -->
+    <section class="board" id="logica" data-name="03 · Motor de decisión">
+      <div class="board-h">
+        <span class="tag">03</span>
+        <h2>Motor de decisión</h2>
+        <p>Función <code>decidir()</code>. Es la misma en el firmware (<code>.ino</code>) y en el simulador (<code>.py</code>). Las reglas se evalúan en orden.</p>
+      </div>
+      <div class="logic">
+        <div class="lnode start">Lectura cada 5 s<br><small>humedad · temperatura</small></div>
+        <div class="lrow"><div class="lq">¿Sensor válido?</div><div class="lno">no →</div><div class="lout DETENER">DETENER<small>FALLA_SENSOR</small></div></div>
+        <div class="lrow"><div class="lq">¿Temp ≥ 30 °C?</div><div class="lno">sí →</div><div class="lout adj">mínimo + 5 pts<small>adelanta el riego</small></div></div>
+        <div class="lrow"><div class="lq">¿Humedad ≥ máx + 3?</div><div class="lno">sí →</div><div class="lout DETENER">DETENER<small>EXCESO_AGUA</small></div></div>
+        <div class="lrow"><div class="lq">¿Humedad ≥ objetivo?</div><div class="lno">sí →</div><div class="lout split"><span class="DETENER">DETENER</span> si bomba ON<br><span class="ESPERAR">ESPERAR</span> si bomba OFF</div></div>
+        <div class="lrow"><div class="lq">¿Humedad &lt; mínimo?</div><div class="lno">sí →</div><div class="lout REGAR">REGAR</div></div>
+        <div class="lrow"><div class="lq">Entre mínimo y objetivo</div><div class="lno">→</div><div class="lout split"><span class="REGAR">REGAR</span> si ya regaba<br><span class="ESPERAR">ESPERAR</span> si no</div></div>
+        <div class="lrow"><div class="lq">¿Bomba &gt; 3 h seguidas?</div><div class="lno">sí →</div><div class="lout DETENER">DETENER<small>BOMBA_TIEMPO</small></div></div>
+      </div>
+
+      <h3 class="sub">Perfiles hídricos (mín · objetivo · máx, % humedad)</h3>
+      <div class="profiles" id="profiles"></div>
+      <p class="disclaimer">Rangos referenciales: hay que validarlos con un ingeniero agrónomo.</p>
+    </section>
+
+    <!-- ============ 4. DESIGN SYSTEM ============ -->
+    <section class="board" id="sistema" data-name="04 · Design system">
+      <div class="board-h">
+        <span class="tag">04</span>
+        <h2>Design system</h2>
+        <p>Tokens tomados del CSS que lleva el firmware (<code>PAGINA[] PROGMEM</code>).</p>
+      </div>
+      <div class="ds">
+        <div class="ds-col">
+          <h4>Color</h4>
+          <div class="sw" style="--c:#f5f1e6"><i></i><b>Fondo</b><code>#f5f1e6</code></div>
+          <div class="sw" style="--c:#1d3b2a"><i></i><b>Texto / primario</b><code>#1d3b2a</code></div>
+          <div class="sw" style="--c:#2a7de1"><i></i><b>REGAR</b><code>#2a7de1</code></div>
+          <div class="sw" style="--c:#4d8b31"><i></i><b>ESPERAR</b><code>#4d8b31</code></div>
+          <div class="sw" style="--c:#c0392b"><i></i><b>DETENER / alerta</b><code>#c0392b</code></div>
+          <div class="sw" style="--c:#fdecea"><i></i><b>Fondo alerta</b><code>#fdecea</code></div>
+        </div>
+        <div class="ds-col">
+          <h4>Tipografía · system-ui</h4>
+          <div class="ty" style="font-size:34px;font-weight:700">REGAR <small>34 / 700 · decisión</small></div>
+          <div class="ty" style="font-size:28px;font-weight:700">58.7% <small>28 / 700 · lectura</small></div>
+          <div class="ty" style="font-size:22px;font-weight:700">🌱 AgroRiego Smart <small>22 / 700 · título</small></div>
+          <div class="ty" style="font-size:16px">Guardar configuración <small>16 / 400 · botón</small></div>
+          <div class="ty" style="font-size:13px;color:#666">Humedad suelo <small>13 / 400 · etiqueta</small></div>
+          <h4 style="margin-top:22px">Espaciado y forma</h4>
+          <div class="chips"><span>padding 16</span><span>card 14 · r12</span><span>botón 10 · r8</span><span>ancho máx 480</span></div>
+        </div>
+        <div class="ds-col">
+          <h4>Componentes</h4>
+          <div class="comp-wrap">
+            <div class="ui">
+              <div class="dec REGAR">REGAR</div>
+              <div class="dec ESPERAR">ESPERAR</div>
+              <div class="dec DETENER">DETENER</div>
+              <button class="btn" style="background:#2a7de1">✅ Confirmar riego</button>
+              <button class="btn" style="background:#c0392b">⛔ Detener bomba</button>
+              <button class="btn">Guardar configuración</button>
+              <div class="alerta">⚠️ Exceso de agua en la parcela</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 5. SIMULADOR ============ -->
+    <section class="board" id="simulador" data-name="05 · Simulador (demo sin hardware)">
+      <div class="board-h">
+        <span class="tag">05</span>
+        <h2>Simulador: AgroRiego vs. horario fijo</h2>
+        <p>Salida real de <code>python simulador_agroriego.py</code> (cebolla · desarrollo · 30 días · 2 m³/h).</p>
+      </div>
+      <div class="simwrap">
+        <div class="term">
+          <div class="term-bar"><i></i><i></i><i></i><span>Terminal — simulador_agroriego.py</span></div>
+<pre>$ python simulador_agroriego.py
+
+AgroRiego Smart - simulacion de 30 dias | cultivo: cebolla | fase: desarrollo
+Rango ideal de humedad: 55-80 %
+
+Metrica                    AgroRiego  Horario fijo
+--------------------------------------------------
+riegos_activados                  21            30
+riegos_evitados                   27             0
+horas_bomba                       43            60
+tiempo_en_rango_%               94.7          18.9
+horas_con_exceso                  21           583
+agua_usada_m3                   86.0         120.0
+
+<span class="g">Ahorro de agua estimado: 28.3 %</span>
+(Resultados simulados: deben confirmarse con pruebas reales en campo.)</pre>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><span>Ahorro de agua</span><b>28.3%</b><small>86 vs 120 m³</small></div>
+          <div class="kpi"><span>Tiempo en rango</span><b>94.7%</b><small>vs 18.9% horario fijo</small></div>
+          <div class="kpi"><span>Riegos evitados</span><b>27</b><small>en 30 días</small></div>
+          <div class="kpi"><span>Horas con exceso</span><b>21</b><small>vs 583 horario fijo</small></div>
+          <div class="bars">
+            <div class="bl">Horas de bomba</div>
+            <div class="br"><span>AgroRiego</span><div class="bar"><i style="width:71.7%;background:#4d8b31"></i></div><em>43 h</em></div>
+            <div class="br"><span>Horario fijo</span><div class="bar"><i style="width:100%;background:#9aa49d"></i></div><em>60 h</em></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 6. HARDWARE ============ -->
+    <section class="board" id="hardware" data-name="06 · Hardware y API">
+      <div class="board-h">
+        <span class="tag">06</span>
+        <h2>Hardware y API</h2>
+        <p>Prototipo físico (aprox. S/ 80–120) y los endpoints que usa el panel.</p>
+      </div>
+      <div class="hw">
+        <svg viewBox="0 0 620 340" class="wiring">
+          <rect x="230" y="95" width="160" height="140" rx="10" fill="#1d3b2a"/>
+          <text x="310" y="155" fill="#fff" text-anchor="middle" font-size="18" font-weight="700">ESP32</text>
+          <text x="310" y="177" fill="#a9c3b2" text-anchor="middle" font-size="12">DevKit V1</text>
+
+          <rect x="20" y="30" width="160" height="76" rx="8" fill="#fff" stroke="#d9d4c5"/>
+          <text x="100" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="#1d3b2a">Sensor de humedad</text>
+          <text x="100" y="75" text-anchor="middle" font-size="11" fill="#666">capacitivo v1.2</text>
+          <text x="100" y="93" text-anchor="middle" font-size="12" font-weight="700" fill="#2a7de1">GPIO 34</text>
+          <path d="M180 61 H205 V125 H230" stroke="#2a7de1" stroke-width="2.5" fill="none"/>
+
+          <rect x="20" y="238" width="160" height="76" rx="8" fill="#fff" stroke="#d9d4c5"/>
+          <text x="100" y="264" text-anchor="middle" font-size="13" font-weight="700" fill="#1d3b2a">DS18B20</text>
+          <text x="100" y="283" text-anchor="middle" font-size="11" fill="#666">temp. suelo + 4.7 kΩ</text>
+          <text x="100" y="301" text-anchor="middle" font-size="12" font-weight="700" fill="#e08a1e">GPIO 4</text>
+          <path d="M180 269 H205 V205 H230" stroke="#e08a1e" stroke-width="2.5" fill="none"/>
+
+          <rect x="440" y="30" width="160" height="76" rx="8" fill="#fff" stroke="#d9d4c5"/>
+          <text x="520" y="56" text-anchor="middle" font-size="13" font-weight="700" fill="#1d3b2a">Relé 1 canal</text>
+          <text x="520" y="75" text-anchor="middle" font-size="11" fill="#666">→ minibomba 5 V</text>
+          <text x="520" y="93" text-anchor="middle" font-size="12" font-weight="700" fill="#c0392b">GPIO 26</text>
+          <path d="M390 125 H415 V61 H440" stroke="#c0392b" stroke-width="2.5" fill="none"/>
+
+          <rect x="440" y="238" width="160" height="76" rx="8" fill="#fff" stroke="#d9d4c5"/>
+          <text x="520" y="264" text-anchor="middle" font-size="13" font-weight="700" fill="#1d3b2a">Celular</text>
+          <text x="520" y="283" text-anchor="middle" font-size="11" fill="#666">panel web · Wi-Fi</text>
+          <text x="520" y="301" text-anchor="middle" font-size="12" font-weight="700" fill="#4d8b31">HTTP :80</text>
+          <path d="M390 205 H415 V269 H440" stroke="#4d8b31" stroke-width="2.5" fill="none" stroke-dasharray="6 5"/>
+        </svg>
+        <div class="api">
+          <h4>API REST del ESP32</h4>
+          <table>
+            <tr><td><span class="m get">GET</span></td><td><code>/</code></td><td>Panel web</td></tr>
+            <tr><td><span class="m get">GET</span></td><td><code>/api/estado</code></td><td>Lecturas, decisión, alerta, métricas</td></tr>
+            <tr><td><span class="m get">GET</span></td><td><code>/api/cultivos</code></td><td>Cultivos y fases</td></tr>
+            <tr><td><span class="m post">POST</span></td><td><code>/api/config</code></td><td>cultivo, fase, modo</td></tr>
+            <tr><td><span class="m post">POST</span></td><td><code>/api/confirmar</code></td><td>Aprobar riego (asistido)</td></tr>
+            <tr><td><span class="m post">POST</span></td><td><code>/api/detener</code></td><td>Parada manual</td></tr>
+          </table>
+<pre class="json">{
+  "cultivo": "cebolla", "fase": "desarrollo",
+  "rango": [55, 65, 80],
+  "humedad": 48.3, "temperatura": 24.1,
+  "decision": "REGAR",
+  "motivo": "Humedad baja para cebolla",
+  "alerta": "", "modo": "asistido",
+  "bomba": false,
+  "riegosActivados": 3, "minutosBomba": 74
+}</pre>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
